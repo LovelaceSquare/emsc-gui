@@ -1,0 +1,1418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EMSC Correction</title>
+<style>
+:root {
+    --bg-primary: #E8EBED; --bg-secondary: #F2F4F6; --bg-tertiary: #EBF0F4;
+    --text-primary: #1E293B; --text-secondary: #64748B; --text-tertiary: #94A3B8;
+    --border-color: #E2E8F0;
+    --accent-primary: #42A5F5; --accent-secondary: #90CAF9;
+    --accent-gradient-start: #90CAF9; --accent-gradient-end: #64B5F6;
+    --button-bg: #F1F5F9; --button-border: #E2E8F0; --button-text: #475569;
+    --shadow-color: rgba(0, 0, 0, 0.05); --shadow-accent: rgba(100, 181, 246, 0.3);
+    --status-indicator: #10B981; --error-color: #EF4444; --warning-color: #F59E0B;
+    --spectrum-color: rgba(66, 165, 245, 1.0);
+    --baseline-color: rgba(239, 68, 68, 0.9);
+    --corrected-color: rgba(16, 185, 129, 0.9);
+    --reference-color: rgba(255, 167, 38, 0.9);
+    --mean-spectrum-color: rgba(80, 80, 80, 1.0);
+    --all-spectra-color: rgba(160, 160, 160, 0.4);
+    --grid-color: rgba(0, 0, 0, 0.08);
+    --axis-text: #64748B;
+}
+body.dark-mode {
+    --bg-primary: #0F172A; --bg-secondary: #1E293B; --bg-tertiary: #334155;
+    --text-primary: #F1F5F9; --text-secondary: #CBD5E1; --text-tertiary: #94A3B8;
+    --border-color: #334155;
+    --accent-primary: #60A5FA; --accent-secondary: #93C5FD;
+    --accent-gradient-start: #60A5FA; --accent-gradient-end: #3B82F6;
+    --button-bg: #334155; --button-border: #475569; --button-text: #E2E8F0;
+    --shadow-color: rgba(0, 0, 0, 0.3); --shadow-accent: rgba(59, 130, 246, 0.4);
+    --status-indicator: #34D399; --error-color: #F87171; --warning-color: #FBBF24;
+    --spectrum-color: rgba(96, 165, 250, 1.0);
+    --baseline-color: rgba(248, 113, 113, 0.9);
+    --corrected-color: rgba(52, 211, 153, 0.9);
+    --reference-color: rgba(251, 191, 36, 0.9);
+    --mean-spectrum-color: rgba(200, 200, 200, 1.0);
+    --all-spectra-color: rgba(160, 160, 160, 0.25);
+    --grid-color: rgba(255, 255, 255, 0.08);
+    --axis-text: #94A3B8;
+}
+
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+    background: var(--bg-primary); color: var(--text-primary);
+    overflow: hidden; height: 100vh; display: flex; flex-direction: column;
+    transition: background-color 0.3s ease, color 0.3s ease;
+}
+button, input, select { font: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible {
+    outline: 2px solid var(--accent-primary); outline-offset: 2px;
+}
+
+.main-content { flex: 1; display: flex; overflow: hidden; min-height: 0; }
+.controls-panel {
+    width: 416px; min-width: 280px; max-width: 600px; flex-shrink: 0;
+    background: var(--bg-secondary); border-right: 1px solid var(--border-color);
+    overflow-y: auto; overflow-x: hidden; padding: 14px; display: flex; flex-direction: column; gap: 12px;
+}
+.controls-panel::-webkit-scrollbar { width: 8px; }
+.controls-panel::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 4px; }
+.resize-handle {
+    width: 6px; cursor: col-resize; background: transparent; flex-shrink: 0;
+    position: relative; z-index: 10; transition: background 0.2s ease;
+}
+.resize-handle:hover, .resize-handle.active { background: var(--accent-primary); }
+.resize-handle::after {
+    content: ''; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 2px; height: 32px; border-radius: 1px; background: var(--border-color);
+}
+.charts-panel {
+    flex: 1; display: flex; flex-direction: column; padding: 8px; overflow: hidden; min-width: 0;
+}
+.section {
+    background: var(--bg-tertiary); border-radius: 14px; padding: 14px;
+    border: 1px solid var(--border-color); box-shadow: 0 1px 4px var(--shadow-color);
+}
+.section-title {
+    font-size: 13px; font-weight: 600; color: var(--text-secondary);
+    text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 10px;
+}
+#postLoadControls { display: none; flex-direction: column; gap: 12px; }
+
+.btn-primary, .btn-secondary {
+    border-radius: 12px; padding: 10px 16px; font-size: 15px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 7px;
+    transition: all 0.2s ease; min-width: 0;
+}
+.btn-primary {
+    background: linear-gradient(135deg, var(--accent-gradient-start), var(--accent-gradient-end));
+    border: none; color: white; font-weight: 600; box-shadow: 0 3px 10px var(--shadow-accent);
+}
+.btn-primary:hover:not(:disabled) { box-shadow: 0 5px 16px var(--shadow-accent); transform: translateY(-1px); }
+.btn-secondary {
+    background: var(--button-bg); border: 1px solid var(--button-border);
+    color: var(--button-text); font-weight: 500;
+}
+.btn-secondary:hover:not(:disabled) {
+    background: var(--accent-secondary); border-color: var(--accent-primary);
+    color: var(--text-primary); transform: translateY(-1px);
+}
+.btn-primary:disabled, .btn-secondary:disabled { opacity: 0.45; cursor: default; transform: none; box-shadow: none; }
+.btn-sm { padding: 8px 12px; font-size: 14px; border-radius: 10px; }
+.btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.btn-row.single { grid-template-columns: 1fr; }
+.action-stack { display: flex; flex-direction: column; gap: 8px; }
+
+.param-box {
+    background: var(--bg-secondary); border: 1px solid var(--border-color);
+    border-radius: 10px; padding: 12px; margin-bottom: 10px;
+}
+.param-box:last-child { margin-bottom: 0; }
+.form-group { margin-bottom: 10px; }
+.form-group:last-child { margin-bottom: 0; }
+.form-label { font-size: 14px; font-weight: 500; color: var(--text-secondary); margin-bottom: 5px; display: block; }
+.form-select, .form-input {
+    width: 100%; background: var(--bg-secondary); border: 1px solid var(--border-color);
+    border-radius: 8px; padding: 8px 10px; font-size: 15px; color: var(--text-primary);
+    font-family: 'SF Mono', 'Consolas', 'Monaco', monospace;
+}
+.form-select:focus, .form-input:focus { border-color: var(--accent-primary); }
+.slider-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
+.slider-label { font-size: 14px; font-weight: 500; color: var(--text-secondary); }
+.slider-controls { display: flex; align-items: center; gap: 5px; }
+.slider-value {
+    font-size: 14px; font-weight: 600; color: var(--accent-primary);
+    font-family: 'SF Mono', 'Consolas', 'Monaco', monospace;
+    background: var(--bg-secondary); border: 1px solid var(--border-color);
+    border-radius: 6px; padding: 3px 8px; width: 42px; text-align: right;
+}
+.nudge-pair { display: flex; flex-direction: column; gap: 3px; }
+.btn-nudge {
+    width: 24px; height: 18px; background: var(--button-bg); border: 1px solid var(--border-color);
+    border-radius: 4px; font-size: 10px; line-height: 1; cursor: pointer;
+    color: var(--text-secondary); display: flex; align-items: center; justify-content: center;
+}
+.btn-nudge:hover { background: var(--accent-secondary); border-color: var(--accent-primary); }
+input[type="range"] {
+    -webkit-appearance: none; width: 100%; height: 8px; background: #CBD5E1;
+    border-radius: 4px; outline: none;
+}
+body.dark-mode input[type="range"] { background: #475569; }
+input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 22px; height: 22px; background: var(--accent-primary);
+    border-radius: 50%; cursor: pointer; box-shadow: 0 2px 6px rgba(66, 165, 245, 0.4);
+}
+.slider-ticks {
+    display: flex; justify-content: space-between; margin-top: 3px;
+    font-size: 11px; color: var(--text-tertiary); font-family: 'Consolas', monospace;
+}
+.data-info-row {
+    display: flex; justify-content: space-between; align-items: flex-start;
+    gap: 12px; font-size: 14px; color: var(--text-secondary); padding: 3px 0;
+}
+.data-info-value {
+    font-family: 'SF Mono', 'Consolas', monospace; color: var(--text-primary);
+    font-weight: 600; text-align: right; overflow-wrap: anywhere; min-width: 0; max-width: 68%;
+}
+
+.large-dataset-options {
+    display: none; padding: 12px; background: var(--bg-tertiary);
+    border: 1px solid var(--border-color); border-radius: 10px;
+}
+.large-dataset-options.visible { display: block; }
+.large-dataset-options p { font-size: 13px; color: var(--text-secondary); margin-bottom: 8px; }
+.plot-options { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.plot-options button {
+    padding: 6px 10px; font-size: 12px; border-radius: 8px;
+    border: 1px solid var(--border-color); background: var(--button-bg);
+    color: var(--button-text); cursor: pointer;
+}
+.plot-options input {
+    width: 62px; padding: 5px 7px; background: var(--bg-secondary); color: var(--text-primary);
+    border: 1px solid var(--border-color); border-radius: 6px;
+}
+
+.chart-container {
+    flex: 1; background: var(--bg-secondary); border-radius: 12px; padding: 8px 10px;
+    border: 1px solid var(--border-color); box-shadow: 0 1px 4px var(--shadow-color);
+    display: flex; flex-direction: column; min-height: 130px; overflow: hidden;
+}
+.chart-header { display: flex; align-items: center; min-height: 38px; margin-bottom: 4px; flex-shrink: 0; gap: 8px; }
+.chart-title { font-size: 16px; font-weight: 600; color: var(--text-primary); flex-shrink: 0; }
+.chart-header-center { display: flex; align-items: center; justify-content: center; gap: 12px; flex: 1; min-width: 0; }
+.chart-legend {
+    display: none; gap: 12px; align-items: center; justify-content: center;
+    flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); min-width: 0;
+}
+.legend-item { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+.legend-swatch { width: 18px; height: 4px; border-radius: 2px; }
+.chart-badge {
+    width: 34px; height: 34px; border-radius: 50%; background: var(--bg-secondary);
+    border: 2px solid var(--border-color); color: var(--text-secondary);
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+    box-shadow: 0 2px 8px var(--shadow-color); font-size: 18px; font-weight: 600;
+    transition: all 0.2s ease; flex-shrink: 0; user-select: none;
+}
+.chart-badge:hover { background: var(--accent-secondary); border-color: var(--accent-primary); transform: scale(1.08); }
+.chart-badge-small { width: 32px; height: 32px; font-size: 13px; }
+.sample-navigation { display: flex; align-items: center; gap: 4px; }
+.chart-wrapper { flex: 1; position: relative; min-height: 0; cursor: crosshair; }
+.chart-wrapper.dragging { cursor: grabbing; }
+.chart-wrapper canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.chart-empty {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px;
+    color: var(--text-tertiary); font-size: 15px; font-style: italic; text-align: center;
+}
+.chart-resize-handle {
+    height: 8px; flex-shrink: 0; cursor: row-resize; position: relative; z-index: 10;
+}
+.chart-resize-handle::after {
+    content: ''; position: absolute; left: 50%; top: 3px; transform: translateX(-50%);
+    width: 36px; height: 2px; background: var(--border-color); border-radius: 1px;
+}
+.chart-resize-handle:hover::after, .chart-resize-handle.active::after { background: var(--accent-primary); }
+
+.dropdown { position: relative; flex-shrink: 0; }
+.burger-menu {
+    display: none; position: absolute; top: 100%; right: 0; margin-top: 4px;
+    background: var(--bg-secondary); border: 1px solid var(--border-color);
+    border-radius: 12px; padding: 5px 0; min-width: 220px; z-index: 1000;
+    box-shadow: 0 8px 24px var(--shadow-color);
+}
+.burger-menu.show { display: block; }
+.burger-item {
+    padding: 10px 16px; font-size: 15px; color: var(--text-primary);
+    cursor: pointer; display: flex; justify-content: space-between;
+}
+.burger-item:hover { background: var(--bg-tertiary); }
+.dropdown-sep { height: 1px; background: var(--border-color); margin: 4px 0; }
+
+.status-bar {
+    background: var(--bg-secondary); padding: 5px 18px; border-top: 1px solid var(--border-color);
+    display: flex; justify-content: space-between; align-items: center; flex-shrink: 0;
+}
+.status-left { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); min-width: 0; }
+#status-message { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status-indicator { width: 8px; height: 8px; border-radius: 50%; background: var(--status-indicator); flex-shrink: 0; }
+.status-indicator.processing { background: var(--warning-color); animation: pulse 1s infinite; }
+.status-indicator.error { background: var(--error-color); }
+@keyframes pulse { 50% { opacity: 0.35; } }
+
+.toast-container {
+    position: fixed; top: 20px; right: 20px; z-index: 3000;
+    display: flex; flex-direction: column; gap: 10px; pointer-events: none;
+}
+.toast {
+    background: var(--bg-secondary); border-radius: 14px; padding: 14px 16px;
+    border: 1px solid var(--border-color); box-shadow: 0 8px 32px rgba(0,0,0,0.25);
+    display: flex; align-items: flex-start; gap: 12px; width: min(380px, calc(100vw - 40px));
+    animation: toastIn 0.25s ease; pointer-events: auto;
+}
+.toast.success { border-left: 4px solid var(--status-indicator); }
+.toast.error { border-left: 4px solid var(--error-color); }
+.toast.warning { border-left: 4px solid var(--warning-color); }
+.toast.info { border-left: 4px solid var(--accent-primary); }
+.toast-mark { font-weight: 700; color: var(--accent-primary); width: 18px; text-align: center; }
+.toast-copy { flex: 1; min-width: 0; }
+.toast-title { font-size: 14px; font-weight: 600; margin-bottom: 2px; }
+.toast-message { font-size: 13px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.toast-close { border: 0; background: transparent; color: var(--text-tertiary); cursor: pointer; font-size: 18px; }
+@keyframes toastIn { from { opacity: 0; transform: translateX(30px); } }
+
+.modal-overlay {
+    position: fixed; inset: 0; z-index: 2000; background: rgba(0,0,0,0.42);
+    display: flex; align-items: center; justify-content: center; padding: 20px;
+}
+.modal {
+    width: min(560px, 100%); max-height: calc(100vh - 40px); overflow-y: auto;
+    background: var(--bg-secondary); border: 1px solid var(--border-color);
+    border-radius: 18px; padding: 22px; box-shadow: 0 8px 32px rgba(0,0,0,0.25);
+}
+.modal-title { font-size: 18px; font-weight: 600; margin-bottom: 14px; }
+.modal-copy { font-size: 13px; color: var(--text-secondary); margin-bottom: 12px; line-height: 1.5; }
+.modal-list { display: flex; flex-direction: column; gap: 5px; max-height: 230px; overflow-y: auto; margin-bottom: 14px; }
+.variable-item {
+    display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center;
+    padding: 9px 10px; border: 1px solid var(--border-color); border-radius: 8px;
+    background: var(--bg-tertiary); cursor: pointer;
+}
+.variable-item:hover { border-color: var(--accent-primary); }
+.variable-name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.variable-size { font: 12px 'Consolas', monospace; color: var(--text-tertiary); white-space: nowrap; }
+.modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.modal-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.checkbox-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); margin-top: 10px; }
+
+.busy-overlay {
+    display: none; position: fixed; inset: 0; z-index: 2500; background: rgba(15,23,42,0.32);
+    align-items: center; justify-content: center; pointer-events: all;
+}
+.busy-overlay.visible { display: flex; }
+.busy-panel {
+    width: min(360px, calc(100vw - 40px)); background: var(--bg-secondary);
+    border: 1px solid var(--border-color); border-radius: 14px; padding: 20px;
+    box-shadow: 0 12px 36px rgba(0,0,0,0.25);
+}
+.busy-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.spinner {
+    width: 32px; height: 32px; border: 4px solid var(--border-color);
+    border-top-color: var(--accent-primary); border-radius: 50%; animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.busy-title { font-size: 15px; font-weight: 600; }
+.progress-track { height: 8px; background: var(--border-color); border-radius: 4px; overflow: hidden; }
+.progress-fill { width: 0; height: 100%; background: var(--accent-primary); transition: width 0.2s ease; }
+
+@media (max-width: 850px) {
+    .controls-panel { width: 330px; min-width: 240px; }
+    .chart-legend { gap: 7px; }
+    .legend-item span { display: none; }
+    .modal-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="toast-container" id="toast-container"></div>
+
+<div class="main-content">
+    <aside class="controls-panel" id="controls-panel">
+        <section class="section">
+            <div class="section-title">Data</div>
+            <div class="btn-row single">
+                <button class="btn-primary btn-sm" id="btn-load" onclick="sendAction('loadData')">Load Data</button>
+            </div>
+        </section>
+
+        <div id="postLoadControls">
+            <section class="section">
+                <div class="section-title">Actions</div>
+                <div class="action-stack">
+                    <div class="btn-row">
+                        <button class="btn-primary btn-sm" id="btn-apply" onclick="applyCorrection()">Apply</button>
+                        <button class="btn-secondary btn-sm" id="btn-export" onclick="sendAction('prepareExport')" disabled>Export</button>
+                    </div>
+                </div>
+            </section>
+
+            <section class="section">
+                <div class="section-title">Reference Spectrum</div>
+                <div class="param-box">
+                    <div class="form-group">
+                        <label class="form-label" for="refType">Reference type</label>
+                        <select class="form-select" id="refType" onchange="referenceTypeChanged()">
+                            <option value="mean">Mean spectrum</option>
+                            <option value="median">Median spectrum</option>
+                            <option value="custom">Custom workspace vector</option>
+                        </select>
+                    </div>
+                </div>
+            </section>
+
+            <section class="section">
+                <div class="section-title">Polynomial Order</div>
+                <div class="param-box">
+                    <div class="slider-header">
+                        <span class="slider-label">Order</span>
+                        <div class="slider-controls">
+                            <input class="slider-value" id="poly-value" value="2" inputmode="numeric" aria-label="Polynomial order">
+                            <div class="nudge-pair">
+                                <button class="btn-nudge" onclick="nudgePolyOrder(1)" title="Increase order">&#9650;</button>
+                                <button class="btn-nudge" onclick="nudgePolyOrder(-1)" title="Decrease order">&#9660;</button>
+                            </div>
+                        </div>
+                    </div>
+                    <input type="range" id="poly-slider" min="0" max="6" step="1" value="2" oninput="polySliderChanged(this.value)">
+                    <div class="slider-ticks" id="poly-ticks"></div>
+                </div>
+            </section>
+
+            <section class="section">
+                <div class="section-title">Data Info</div>
+                <div class="data-info-row"><span>Source</span><span class="data-info-value" id="info-source">--</span></div>
+                <div class="data-info-row"><span>Size</span><span class="data-info-value" id="info-size">-- x --</span></div>
+                <div class="data-info-row"><span>Plot</span><span class="data-info-value" id="info-plot">Preview</span></div>
+            </section>
+
+            <div class="large-dataset-options" id="large-options">
+                <p>The full result is available for export. Choose how much to draw.</p>
+                <div class="plot-options">
+                    <button onclick="requestPlot('mean')">Mean</button>
+                    <button onclick="requestPlot('all')">All</button>
+                    <button onclick="requestPlot('none')">Hide</button>
+                    <button onclick="requestEveryPlot()">Every</button>
+                    <input type="number" id="plot-step" min="1" step="1" value="10" aria-label="Spectrum sampling step">
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <div class="resize-handle" id="panel-resize" title="Resize controls"></div>
+
+    <main class="charts-panel" id="charts-panel">
+        <section class="chart-container" id="preview-chart">
+            <div class="chart-header">
+                <span class="chart-title">Preview (selected sample)</span>
+                <div class="chart-header-center">
+                    <div class="chart-legend" id="preview-legend">
+                        <div class="sample-navigation" aria-label="Sample selection">
+                            <div class="chart-badge chart-badge-small disabled" id="badge-prev-sample" onclick="stepSample(-1)" title="Previous sample">&#9664;</div>
+                            <div class="chart-badge chart-badge-small disabled" id="badge-sample-index" title="Current sample"><span id="sample-index-label">1/1</span></div>
+                            <div class="chart-badge chart-badge-small disabled" id="badge-next-sample" onclick="stepSample(1)" title="Next sample">&#9654;</div>
+                        </div>
+                        <div class="badge-separator"></div>
+                        <div class="legend-item"><span class="legend-swatch" id="swatch-original"></span><span>Original sample</span></div>
+                        <div class="legend-item"><span class="legend-swatch" id="swatch-reference"></span><span>Reference</span></div>
+                        <div class="legend-item"><span class="legend-swatch" id="swatch-preview"></span><span>Corrected sample</span></div>
+                    </div>
+                </div>
+                <button class="chart-badge" onclick="resetZoom('preview')" title="Reset preview view" aria-label="Reset preview view">&#8634;</button>
+                <div class="dropdown">
+                    <button class="chart-badge" id="menu-button" onclick="toggleMenu()" title="More options" aria-label="More options">+</button>
+                    <div class="burger-menu" id="burger-menu">
+                        <div class="burger-item" onclick="toggleDarkMode()"><span>Dark mode</span><span id="dark-check"></span></div>
+                        <div class="dropdown-sep"></div>
+                        <div class="burger-item" onclick="showHelp()"><span>Help</span></div>
+                    </div>
+                </div>
+            </div>
+            <div class="chart-wrapper" id="preview-wrapper">
+                <canvas id="preview-canvas"></canvas>
+                <div class="chart-empty" id="preview-empty">
+                    <div>Load spectral data to begin</div>
+                </div>
+            </div>
+        </section>
+
+        <div class="chart-resize-handle" id="chart-resize" title="Resize charts"></div>
+
+        <section class="chart-container" id="result-chart">
+            <div class="chart-header">
+                <span class="chart-title">Result</span>
+                <div class="chart-header-center">
+                    <div class="chart-legend" id="result-legend">
+                        <div class="legend-item"><span class="legend-swatch" id="swatch-result"></span><span>Corrected spectra</span></div>
+                    </div>
+                </div>
+                <button class="chart-badge" onclick="resetZoom('result')" title="Reset result view" aria-label="Reset result view">&#8634;</button>
+            </div>
+            <div class="chart-wrapper" id="result-wrapper">
+                <canvas id="result-canvas"></canvas>
+                <div class="chart-empty" id="result-empty"><div>Apply correction to view result</div></div>
+            </div>
+        </section>
+    </main>
+</div>
+
+<footer class="status-bar">
+    <div class="status-left">
+        <span class="status-indicator" id="status-indicator"></span>
+        <span id="status-message">Connecting to MATLAB...</span>
+    </div>
+</footer>
+
+<div class="busy-overlay" id="busy-overlay" aria-live="polite">
+    <div class="busy-panel">
+        <div class="busy-row"><span class="spinner"></span><span class="busy-title" id="busy-title">Working...</span></div>
+        <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+    </div>
+</div>
+
+<div id="modal-root"></div>
+
+<script>
+'use strict';
+
+var htmlComponent = null;
+var lastEnvelopeTimestamp = -1;
+var lastMessageId = 0;
+var uiReadySent = false;
+var hasData = false;
+var hasResult = false;
+var busy = false;
+var polyOrder = 2;
+var nSamples = 0;
+var nChannels = 0;
+var currentSample = 1;
+var customReferenceName = '';
+var activeReferenceType = 'mean';
+
+var wavelength = [];
+var previewOriginal = [];
+var previewCorrected = [];
+var previewReference = [];
+var previewAllSpectra = [];
+var correctedWavelength = [];
+var correctedSpectra = [];
+var previewView = null;
+var resultView = null;
+var panState = null;
+var MARGIN = { top: 10, right: 16, bottom: 48, left: 72 };
+
+function sendAction(action, extra) {
+    if (!htmlComponent) return;
+    var payload = { action: action };
+    if (extra) {
+        for (var key in extra) {
+            if (Object.prototype.hasOwnProperty.call(extra, key)) payload[key] = extra[key];
+        }
+    }
+    htmlComponent.Data = payload;
+}
+
+function setup(component) {
+    if (htmlComponent) return;
+    htmlComponent = component;
+    window.htmlComponent = component;
+    setInterval(function() {
+        var data = component.Data;
+        if (!data || data.source !== 'matlab') return;
+        if (typeof data.timestamp === 'undefined') return;
+        if (data.timestamp <= lastEnvelopeTimestamp) return;
+        lastEnvelopeTimestamp = data.timestamp;
+        handleEnvelope(data);
+    }, 150);
+    if (!uiReadySent) {
+        uiReadySent = true;
+        sendAction('uiReady');
+    }
+}
+
+function handleEnvelope(envelope) {
+    var payload = envelope.payload || {};
+    var messages = toArray(payload.messages);
+    messages.sort(function(a, b) { return Number(a.id || 0) - Number(b.id || 0); });
+    for (var index = 0; index < messages.length; index++) {
+        var message = messages[index] || {};
+        var id = Number(message.id || 0);
+        if (id <= lastMessageId) continue;
+        lastMessageId = id;
+        handleMatlabMessage(message.response, message.payload || {});
+    }
+    if (lastMessageId > 0) sendAction('ack', { messageId: lastMessageId });
+}
+
+function handleMatlabMessage(response, payload) {
+    switch (response) {
+        case 'ready':
+            setStatus('success', payload.message || 'Ready');
+            break;
+        case 'showVarList':
+            showWorkspaceDialog(payload.variables || [], payload.vectors || []);
+            break;
+        case 'showReferenceList':
+            showReferenceDialog(payload.vectors || []);
+            break;
+        case 'dataLoaded':
+            onDataLoaded(payload);
+            break;
+        case 'referenceLoaded':
+            onReferenceLoaded(payload);
+            break;
+        case 'previewUpdated':
+            onPreviewUpdated(payload);
+            break;
+        case 'progress':
+            setBusy(true, payload.title || 'Working...', Number(payload.percent || 0));
+            break;
+        case 'correctionApplied':
+            onCorrectionApplied(payload);
+            break;
+        case 'showExportDialog':
+            setBusy(false);
+            showExportDialog(payload.suggestedName || 'emscCorrectedData');
+            break;
+        case 'exportCompleted':
+            setBusy(false);
+            setStatus('success', payload.message || 'Export complete');
+            showToast('success', 'Export Complete', payload.message || 'Corrected data exported.');
+            closeModal();
+            break;
+        case 'plotData':
+            onPlotData(payload);
+            break;
+        case 'plotDisabled':
+            setBusy(false);
+            correctedSpectra = [];
+            correctedWavelength = [];
+            renderResultChart();
+            document.getElementById('info-plot').textContent = 'Hidden';
+            setStatus('success', payload.message || 'Result plot hidden');
+            break;
+        case 'statusUpdate':
+            setBusy(false);
+            setStatus(payload.type || 'success', payload.message || 'Ready');
+            break;
+        case 'error':
+            setBusy(false);
+            setStatus('error', payload.message || 'An error occurred');
+            showToast('error', 'EMSC Error', payload.message || 'An error occurred.');
+            break;
+    }
+}
+
+function applyCorrection() {
+    if (!hasData || busy) return;
+    clearTimeout(previewTimer);
+    setBusy(true, 'Applying EMSC...', 5);
+    sendAction('apply', currentParameters());
+}
+
+function currentParameters() {
+    return { refType: document.getElementById('refType').value, polyOrder: polyOrder, sampleIndex: currentSample };
+}
+
+var previewTimer = null;
+function schedulePreview() {
+    if (!hasData || busy) return;
+    invalidateResult();
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(function() {
+        if (busy) return;
+        setStatus('processing', 'Updating preview...');
+        sendAction('preview', currentParameters());
+    }, 350);
+}
+
+function referenceTypeChanged() {
+    var select = document.getElementById('refType');
+    var selectedType = select.value;
+    invalidateResult();
+    if (selectedType === 'custom' && !customReferenceName) {
+        select.value = activeReferenceType;
+        setStatus('processing', 'Loading custom reference options...');
+        sendAction('selectReference');
+    } else {
+        activeReferenceType = selectedType;
+        schedulePreview();
+    }
+}
+
+function polySliderChanged(value) {
+    polyOrder = Math.max(0, Math.min(6, parseInt(value, 10) || 0));
+    document.getElementById('poly-value').value = polyOrder;
+    schedulePreview();
+}
+
+function nudgePolyOrder(direction) {
+    polyOrder = Math.max(0, Math.min(6, polyOrder + direction));
+    document.getElementById('poly-value').value = polyOrder;
+    document.getElementById('poly-slider').value = polyOrder;
+    schedulePreview();
+}
+
+function syncPolyInput() {
+    var value = parseInt(document.getElementById('poly-value').value, 10);
+    if (!Number.isFinite(value)) value = polyOrder;
+    polyOrder = Math.max(0, Math.min(6, value));
+    document.getElementById('poly-value').value = polyOrder;
+    document.getElementById('poly-slider').value = polyOrder;
+    schedulePreview();
+}
+
+function requestPlot(mode) {
+    setStatus('processing', 'Preparing result plot...');
+    sendAction('plotOption', { mode: mode });
+}
+
+function requestEveryPlot() {
+    var step = Math.max(1, parseInt(document.getElementById('plot-step').value, 10) || 10);
+    sendAction('plotOption', { mode: 'every', step: step });
+}
+
+function onDataLoaded(payload) {
+    setBusy(false);
+    closeModal();
+    hasData = true;
+    hasResult = false;
+    nSamples = Number(payload.nSamples || 0);
+    currentSample = Math.max(1, Math.min(nSamples || 1, Number(payload.sampleIndex) || 1));
+    nChannels = Number(payload.nWavelengths || 0);
+    wavelength = toVector(payload.wavelengths);
+    previewOriginal = toVector(payload.original);
+    previewCorrected = toVector(payload.corrected);
+    previewReference = toVector(payload.reference);
+    previewAllSpectra = toMatrix(payload.allSpectra);
+    correctedSpectra = [];
+    correctedWavelength = [];
+    customReferenceName = payload.hasCustomReference ? String(payload.customReferenceName || 'Input reference') : '';
+    polyOrder = Number.isFinite(Number(payload.polyOrder)) ? Number(payload.polyOrder) : 2;
+
+    document.getElementById('postLoadControls').style.display = 'flex';
+    document.getElementById('info-source').textContent = payload.varName || 'inputData';
+    document.getElementById('info-size').textContent = nSamples + ' x ' + nChannels;
+    document.getElementById('info-plot').textContent = 'Preview';
+    document.getElementById('refType').value = 'mean';
+    activeReferenceType = 'mean';
+    document.getElementById('poly-value').value = polyOrder;
+    document.getElementById('poly-slider').value = polyOrder;
+    document.getElementById('large-options').classList.remove('visible');
+    updateControlState();
+    updateSampleNavigation();
+
+    previewView = null;
+    resultView = null;
+    renderAll();
+    var message = payload.message || ('Loaded ' + nSamples + ' x ' + nChannels + '.');
+    if (payload.previewError) {
+        setStatus('error', 'Data loaded; preview needs different data or parameters.');
+        showToast('warning', 'Preview Unavailable', payload.previewError);
+    } else {
+        setStatus('success', message);
+        showToast('success', 'Data Loaded', message);
+    }
+}
+
+function onReferenceLoaded(payload) {
+    setBusy(false);
+    closeModal();
+    customReferenceName = String(payload.name || 'Custom reference');
+    invalidateResult();
+    document.getElementById('refType').value = 'custom';
+    activeReferenceType = 'custom';
+    setStatus('success', payload.message || 'Custom reference selected.');
+    showToast('success', 'Reference Selected', customReferenceName);
+    schedulePreview();
+}
+
+function onPreviewUpdated(payload) {
+    setBusy(false);
+    wavelength = toVector(payload.wavelengths);
+    previewOriginal = toVector(payload.original);
+    previewCorrected = toVector(payload.corrected);
+    previewReference = toVector(payload.reference);
+    currentSample = Math.max(1, Math.min(nSamples || 1, Number(payload.sampleIndex) || currentSample));
+    updateSampleNavigation();
+    previewAllSpectra = toMatrix(payload.allSpectra);
+    invalidateResult();
+    previewView = null;
+    renderPreviewChart();
+    setStatus('success', payload.message || 'Preview updated.');
+}
+
+function updateSampleNavigation() {
+    var total = nSamples || 1;
+    currentSample = Math.max(1, Math.min(total, currentSample || 1));
+    var label = document.getElementById('sample-index-label');
+    if (label) label.textContent = currentSample + '/' + total;
+    var prev = document.getElementById('badge-prev-sample');
+    var next = document.getElementById('badge-next-sample');
+    var index = document.getElementById('badge-sample-index');
+    if (prev) prev.classList.toggle('disabled', nSamples <= 1 || currentSample <= 1);
+    if (next) next.classList.toggle('disabled', nSamples <= 1 || currentSample >= nSamples);
+    if (index) index.classList.toggle('disabled', nSamples <= 1);
+}
+
+function stepSample(direction) {
+    if (nSamples <= 1 || busy) return;
+    currentSample = Math.max(1, Math.min(nSamples, currentSample + direction));
+    updateSampleNavigation();
+    schedulePreview();
+}
+
+function onCorrectionApplied(payload) {
+    setBusy(false);
+    hasResult = true;
+    nSamples = Number(payload.nSamples || nSamples);
+    nChannels = Number(payload.nWavelengths || nChannels);
+    correctedWavelength = toVector(payload.wavelengths);
+    correctedSpectra = toMatrix(payload.spectra);
+    resultView = null;
+    document.getElementById('large-options').classList.toggle('visible', !!payload.tooLarge);
+    document.getElementById('info-plot').textContent = payload.plotMode === 'mean' ? 'Corrected mean' : 'All corrected';
+    updateControlState();
+    renderResultChart();
+    setStatus('success', payload.message || 'EMSC correction applied.');
+    showToast('success', 'Correction Applied', payload.message || 'EMSC correction complete.');
+}
+
+function onPlotData(payload) {
+    setBusy(false);
+    correctedWavelength = toVector(payload.wavelengths);
+    correctedSpectra = toMatrix(payload.spectra);
+    resultView = null;
+    document.getElementById('info-plot').textContent = payload.mode || 'Sampled';
+    renderResultChart();
+    setStatus('success', payload.message || 'Result plot updated.');
+}
+
+function invalidateResult() {
+    if (!hasResult) return;
+    hasResult = false;
+    sendAction('invalidateResult');
+    correctedSpectra = [];
+    correctedWavelength = [];
+    resultView = null;
+    document.getElementById('large-options').classList.remove('visible');
+    document.getElementById('info-plot').textContent = 'Needs Apply';
+    updateControlState();
+    renderResultChart();
+}
+
+function setBusy(active, title, percent) {
+    busy = !!active;
+    var overlay = document.getElementById('busy-overlay');
+    overlay.classList.toggle('visible', busy);
+    if (title) document.getElementById('busy-title').textContent = title;
+    if (typeof percent !== 'undefined') {
+        document.getElementById('progress-fill').style.width = Math.max(0, Math.min(100, percent)) + '%';
+    }
+    updateControlState();
+    if (busy) setStatus('processing', title || 'Working...');
+}
+
+function updateControlState() {
+    document.getElementById('btn-load').disabled = busy;
+    document.getElementById('btn-apply').disabled = !hasData || busy;
+    document.getElementById('btn-export').disabled = !hasResult || busy;
+    document.getElementById('refType').disabled = !hasData || busy;
+    document.getElementById('poly-slider').disabled = !hasData || busy;
+    document.getElementById('poly-value').disabled = !hasData || busy;
+}
+
+function setStatus(type, message) {
+    var indicator = document.getElementById('status-indicator');
+    indicator.className = 'status-indicator';
+    if (type === 'processing') indicator.classList.add('processing');
+    if (type === 'error') indicator.classList.add('error');
+    document.getElementById('status-message').textContent = message || '';
+}
+
+function showToast(type, title, message, duration) {
+    var toast = document.createElement('div');
+    toast.className = 'toast ' + type;
+    var marks = { success: '&#10003;', error: '!', warning: '!', info: 'i' };
+    toast.innerHTML = '<span class="toast-mark">' + (marks[type] || 'i') + '</span>' +
+        '<div class="toast-copy"><div class="toast-title">' + escapeHtml(title) + '</div>' +
+        '<div class="toast-message">' + escapeHtml(message) + '</div></div>' +
+        '<button class="toast-close" aria-label="Close">&times;</button>';
+    toast.querySelector('.toast-close').onclick = function() { toast.remove(); };
+    document.getElementById('toast-container').appendChild(toast);
+    setTimeout(function() { if (toast.parentElement) toast.remove(); }, duration || 4500);
+}
+
+function showWorkspaceDialog(variables, vectors) {
+    variables = toArray(variables);
+    vectors = toArray(vectors);
+    var list = '';
+    for (var index = 0; index < variables.length; index++) {
+        var variable = variables[index];
+        list += '<label class="variable-item"><input type="radio" name="matrix-var" value="' +
+            escapeHtml(variable.name) + '" data-cols="' + Number(variable.cols || 0) + '"' +
+            (index === 0 ? ' checked' : '') + '><span class="variable-name">' +
+            escapeHtml(variable.name) + '</span><span class="variable-size">' +
+            escapeHtml(variable.size || '') + '</span></label>';
+    }
+    var html = '<div class="modal-title">Select workspace data</div>' +
+        '<div class="modal-list">' + list + '</div>' +
+        '<div class="modal-grid"><div class="form-group"><label class="form-label">X-axis vector</label>' +
+        '<select class="form-select" id="workspace-axis"></select></div>' +
+        '<div class="form-group"><label class="form-label">Custom reference</label>' +
+        '<select class="form-select" id="workspace-reference"></select></div></div>' +
+        '<div class="modal-buttons"><button class="btn-secondary btn-sm" id="modal-cancel">Cancel</button>' +
+        '<button class="btn-primary btn-sm" id="workspace-load">Load</button></div>';
+    showModal(html);
+
+    function refreshVectors() {
+        var selected = document.querySelector('input[name="matrix-var"]:checked');
+        var width = selected ? Number(selected.dataset.cols) : 0;
+        populateVectorSelect('workspace-axis', vectors, width, 'Channel index');
+        populateVectorSelect('workspace-reference', vectors, width, 'None');
+    }
+    var radios = document.querySelectorAll('input[name="matrix-var"]');
+    for (var radioIndex = 0; radioIndex < radios.length; radioIndex++) radios[radioIndex].onchange = refreshVectors;
+    refreshVectors();
+    document.getElementById('modal-cancel').onclick = closeModal;
+    document.getElementById('workspace-load').onclick = function() {
+        var selected = document.querySelector('input[name="matrix-var"]:checked');
+        if (!selected) return;
+        var axis = document.getElementById('workspace-axis').value;
+        var reference = document.getElementById('workspace-reference').value;
+        setBusy(true, 'Loading workspace data...', 5);
+        closeModal();
+        sendAction('loadVariable', { varName: selected.value, xAxisVar: axis, customReferenceVar: reference });
+    };
+}
+
+function populateVectorSelect(id, vectors, requiredLength, emptyLabel) {
+    var select = document.getElementById(id);
+    select.innerHTML = '<option value="">' + escapeHtml(emptyLabel) + '</option>';
+    for (var index = 0; index < vectors.length; index++) {
+        var vector = vectors[index];
+        if (Number(vector.length || 0) !== requiredLength) continue;
+        var option = document.createElement('option');
+        option.value = vector.name;
+        option.textContent = vector.name + ' (' + vector.length + ')';
+        select.appendChild(option);
+    }
+}
+
+function showReferenceDialog(vectors) {
+    vectors = toArray(vectors);
+    var list = '';
+    for (var index = 0; index < vectors.length; index++) {
+        var vector = vectors[index];
+        list += '<label class="variable-item"><input type="radio" name="reference-var" value="' +
+            escapeHtml(vector.name) + '"' + (index === 0 ? ' checked' : '') +
+            '><span class="variable-name">' + escapeHtml(vector.name) +
+            '</span><span class="variable-size">' + escapeHtml(vector.size || '') + '</span></label>';
+    }
+    var html = '<div class="modal-title">Select custom reference</div><div class="modal-list">' + list +
+        '</div><div class="modal-buttons"><button class="btn-secondary btn-sm" id="modal-cancel">Cancel</button>' +
+        '<button class="btn-primary btn-sm" id="reference-load">Select</button></div>';
+    showModal(html);
+    document.getElementById('modal-cancel').onclick = closeModal;
+    document.getElementById('reference-load').onclick = function() {
+        var selected = document.querySelector('input[name="reference-var"]:checked');
+        if (!selected) return;
+        closeModal();
+        sendAction('loadReferenceVariable', { varName: selected.value });
+    };
+}
+
+function showExportDialog(suggestedName) {
+    var html = '<div class="modal-title">Export corrected data</div>' +
+        '<div class="modal-copy">The exported struct includes data/spectra and wavelength/wavelengths aliases, the fitted reference, coefficients, and metadata.</div>' +
+        '<div class="form-group"><label class="form-label" for="export-name">Workspace variable name</label>' +
+        '<input class="form-input" id="export-name" value="' + escapeHtml(suggestedName) + '"></div>' +
+        '<label class="checkbox-row"><input type="checkbox" id="export-overwrite">Overwrite an existing variable with this name</label>' +
+        '<div class="modal-buttons"><button class="btn-secondary btn-sm" id="modal-cancel">Cancel</button>' +
+        '<button class="btn-primary btn-sm" id="export-confirm">Export</button></div>';
+    showModal(html);
+    document.getElementById('modal-cancel').onclick = closeModal;
+    document.getElementById('export-confirm').onclick = function() {
+        var name = document.getElementById('export-name').value.trim();
+        if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(name)) {
+            showToast('error', 'Invalid Name', 'Enter a valid MATLAB variable name.');
+            return;
+        }
+        sendAction('doExport', { varName: name, allowOverwrite: document.getElementById('export-overwrite').checked });
+    };
+}
+
+function showHelp() {
+    closeMenu();
+    var html = '<div class="modal-title">EMSC GUI</div>' +
+        '<div class="modal-copy">Load a spectral matrix, choose its optional x-axis and reference, then preview and apply EMSC. The polynomial order is the highest nuisance baseline degree; order 2 is the default.</div>' +
+        '<div class="modal-copy">Use the mouse wheel to zoom, drag to pan, and the circular arrow to reset either chart. Large results can be drawn as a mean, all rows, or a sampled set without changing the exported data.</div>' +
+        '<div class="modal-buttons"><button class="btn-primary btn-sm" id="help-close">Close</button></div>';
+    showModal(html);
+    document.getElementById('help-close').onclick = closeModal;
+}
+
+function showModal(html) {
+    document.getElementById('modal-root').innerHTML = '<div class="modal-overlay"><div class="modal">' + html + '</div></div>';
+    var overlay = document.querySelector('#modal-root .modal-overlay');
+    overlay.onclick = function(event) { if (event.target === overlay) closeModal(); };
+}
+
+function closeModal() { document.getElementById('modal-root').innerHTML = ''; }
+
+function toggleMenu() { document.getElementById('burger-menu').classList.toggle('show'); }
+function closeMenu() { document.getElementById('burger-menu').classList.remove('show'); }
+
+function toggleDarkMode() {
+    document.body.classList.toggle('dark-mode');
+    var dark = document.body.classList.contains('dark-mode');
+    localStorage.setItem('emsc_darkMode', dark ? 'true' : 'false');
+    document.getElementById('dark-check').textContent = dark ? '\u2713' : '';
+    closeMenu();
+    updateLegendColors();
+    renderAll();
+}
+
+function restoreDarkMode() {
+    var dark = localStorage.getItem('emsc_darkMode') === 'true';
+    document.body.classList.toggle('dark-mode', dark);
+    document.getElementById('dark-check').textContent = dark ? '\u2713' : '';
+}
+
+function getColors() {
+    var style = getComputedStyle(document.body);
+    return {
+        spectrum: style.getPropertyValue('--spectrum-color').trim(),
+        corrected: style.getPropertyValue('--corrected-color').trim(),
+        reference: style.getPropertyValue('--reference-color').trim(),
+        all: style.getPropertyValue('--all-spectra-color').trim(),
+        grid: style.getPropertyValue('--grid-color').trim(),
+        text: style.getPropertyValue('--axis-text').trim()
+    };
+}
+
+function updateLegendColors() {
+    var colors = getColors();
+    document.getElementById('swatch-original').style.background = colors.spectrum;
+    document.getElementById('swatch-reference').style.background = colors.reference;
+    document.getElementById('swatch-preview').style.background = colors.corrected;
+    document.getElementById('swatch-result').style.background = colors.corrected;
+}
+
+function setupCanvas(id) {
+    var canvas = document.getElementById(id);
+    var rectangle = canvas.parentElement.getBoundingClientRect();
+    var width = Math.round(rectangle.width);
+    var height = Math.round(rectangle.height);
+    if (width < 20 || height < 20) return null;
+    var ratio = window.devicePixelRatio || 1;
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    canvas.style.width = width + 'px';
+    canvas.style.height = height + 'px';
+    var context = canvas.getContext('2d');
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    return { ctx: context, width: width, height: height };
+}
+
+function dataRange(series) {
+    var minimum = Infinity;
+    var maximum = -Infinity;
+    for (var row = 0; row < series.length; row++) {
+        for (var column = 0; column < series[row].length; column++) {
+            var value = Number(series[row][column]);
+            if (!Number.isFinite(value)) continue;
+            minimum = Math.min(minimum, value);
+            maximum = Math.max(maximum, value);
+        }
+    }
+    if (!Number.isFinite(minimum)) return { min: 0, max: 1 };
+    var padding = (maximum - minimum) * 0.05 || Math.max(0.1, Math.abs(maximum) * 0.05);
+    return { min: minimum - padding, max: maximum + padding };
+}
+
+function xRange(values) {
+    if (!values.length) return { min: 0, max: 1 };
+    return { min: Math.min(values[0], values[values.length - 1]), max: Math.max(values[0], values[values.length - 1]) };
+}
+
+function autoView(kind) {
+    if (kind === 'preview') {
+        var previewSeries = [previewOriginal];
+        if (previewCorrected.length) previewSeries.push(previewCorrected);
+        if (previewReference.length) previewSeries.push(previewReference);
+        var px = xRange(wavelength);
+        var py = dataRange(previewSeries);
+        return { xMin: px.min, xMax: px.max, yMin: py.min, yMax: py.max };
+    }
+    var resultSeries = correctedSpectra.length ? correctedSpectra : [[0, 1]];
+    var rx = xRange(correctedWavelength);
+    var ry = dataRange(resultSeries);
+    return { xMin: rx.min, xMax: rx.max, yMin: ry.min, yMax: ry.max };
+}
+
+function drawGrid(context, width, height, view, colors) {
+    var plotWidth = Math.max(1, width - MARGIN.left - MARGIN.right);
+    var plotHeight = Math.max(1, height - MARGIN.top - MARGIN.bottom);
+    var xTickCount = Math.max(2, Math.min(6, Math.floor(plotWidth / 90)));
+    var xTicks = makeNiceTicks(view.xMin, view.xMax, xTickCount);
+    var yTickCount = Math.max(1, Math.min(4, Math.floor(plotHeight / 45)));
+    context.strokeStyle = colors.grid;
+    context.lineWidth = 1;
+    for (var xTick = 0; xTick < xTicks.length; xTick++) {
+        var xPixel = MARGIN.left + (xTicks[xTick] - view.xMin) / (view.xMax - view.xMin || 1) * plotWidth;
+        context.beginPath(); context.moveTo(xPixel, MARGIN.top); context.lineTo(xPixel, MARGIN.top + plotHeight); context.stroke();
+    }
+    for (var yTick = 0; yTick <= yTickCount; yTick++) {
+        var yPixel = MARGIN.top + plotHeight * yTick / yTickCount;
+        context.beginPath(); context.moveTo(MARGIN.left, yPixel); context.lineTo(MARGIN.left + plotWidth, yPixel); context.stroke();
+    }
+
+    context.fillStyle = colors.text;
+    context.font = '12px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif';
+    context.textAlign = 'center'; context.textBaseline = 'top';
+    for (var xLabel = 0; xLabel < xTicks.length; xLabel++) {
+        var xv = xTicks[xLabel];
+        context.fillText(formatAxis(xv), MARGIN.left + (xv - view.xMin) / (view.xMax - view.xMin || 1) * plotWidth, MARGIN.top + plotHeight + 5);
+    }
+    context.textAlign = 'right'; context.textBaseline = 'middle';
+    for (var yLabel = 0; yLabel <= yTickCount; yLabel++) {
+        var yv = view.yMax - (view.yMax - view.yMin) * yLabel / yTickCount;
+        context.fillText(formatAxis(yv), MARGIN.left - 6, MARGIN.top + plotHeight * yLabel / yTickCount);
+    }
+    context.globalAlpha = 0.7;
+    context.textAlign = 'center'; context.textBaseline = 'top';
+    context.fillText('Wavelength / channel', MARGIN.left + plotWidth / 2, MARGIN.top + plotHeight + 25);
+    context.save();
+    context.translate(12, MARGIN.top + plotHeight / 2); context.rotate(-Math.PI / 2);
+    context.textBaseline = 'bottom'; context.fillText('Intensity', 0, 0); context.restore();
+    context.globalAlpha = 1;
+    return { width: plotWidth, height: plotHeight };
+}
+
+function makeNiceTicks(minimum, maximum, targetCount) {
+    var low = Math.min(Number(minimum), Number(maximum));
+    var high = Math.max(Number(minimum), Number(maximum));
+    if (!Number.isFinite(low) || !Number.isFinite(high) || high === low) return [low];
+    var rawStep = (high - low) / Math.max(1, targetCount - 1);
+    var power = Math.pow(10, Math.floor(Math.log10(rawStep)));
+    var scaled = rawStep / power;
+    var factor = scaled <= 1 ? 1 : (scaled <= 3 ? 2 : (scaled <= 5 ? 5 : 10));
+    var step = factor * power;
+    var first = Math.ceil(low / step - 1e-10) * step;
+    var last = Math.floor(high / step + 1e-10) * step;
+    var ticks = [];
+    for (var value = first; value <= last + step * 1e-9; value += step) {
+        ticks.push(Math.abs(value) < step * 1e-10 ? 0 : value);
+    }
+    if (low === 1 && high <= 100 && (ticks.length === 0 || ticks[0] !== 1)) ticks.unshift(1);
+    return ticks.length ? ticks : [low, high];
+}
+
+function formatAxis(value) {
+    var absolute = Math.abs(value);
+    if ((absolute > 0 && absolute < 0.01) || absolute >= 100000) return value.toExponential(1);
+    if (absolute >= 1000) return value.toFixed(0);
+    if (absolute >= 10) return value.toFixed(1);
+    return value.toFixed(2);
+}
+
+function drawLine(context, xData, yData, view, plot, color, width, dash) {
+    var length = Math.min(xData.length, yData.length);
+    if (length < 2) return;
+    var first = -1;
+    var last = -1;
+    for (var index = 0; index < length; index++) {
+        if (xData[index] >= view.xMin && xData[index] <= view.xMax) {
+            if (first < 0) first = index;
+            last = index;
+        }
+    }
+    if (first < 0) return;
+    first = Math.max(0, first - 1);
+    last = Math.min(length - 1, last + 1);
+    var visible = last - first + 1;
+    var maximumPoints = Math.max(100, Math.floor(plot.width * 2));
+    var bucket = Math.max(1, Math.ceil(visible / maximumPoints));
+
+    context.save();
+    context.beginPath();
+    context.rect(MARGIN.left, MARGIN.top, plot.width, plot.height);
+    context.clip();
+    context.beginPath();
+    context.strokeStyle = color;
+    context.lineWidth = width || 1.2;
+    context.setLineDash(dash || []);
+    var started = false;
+    for (var start = first; start <= last; start += bucket) {
+        var end = Math.min(last + 1, start + bucket);
+        var minimumIndex = start;
+        var maximumIndex = start;
+        for (var point = start + 1; point < end; point++) {
+            if (yData[point] < yData[minimumIndex]) minimumIndex = point;
+            if (yData[point] > yData[maximumIndex]) maximumIndex = point;
+        }
+        var points = minimumIndex < maximumIndex ? [minimumIndex, maximumIndex] : [maximumIndex, minimumIndex];
+        if (bucket === 1) points = [start];
+        for (var item = 0; item < points.length; item++) {
+            var source = points[item];
+            var xPixel = MARGIN.left + (xData[source] - view.xMin) / (view.xMax - view.xMin || 1) * plot.width;
+            var yPixel = MARGIN.top + plot.height - (yData[source] - view.yMin) / (view.yMax - view.yMin || 1) * plot.height;
+            if (!started) { context.moveTo(xPixel, yPixel); started = true; }
+            else context.lineTo(xPixel, yPixel);
+        }
+    }
+    context.stroke();
+    context.setLineDash([]);
+    context.restore();
+}
+
+function colorWithAlpha(color, alpha) {
+    if (color.indexOf('rgba') === 0) return color.replace(/rgba\(([^)]+),\s*[^,]+\)$/, 'rgba($1,' + alpha + ')');
+    if (color.indexOf('rgb') === 0) return color.replace('rgb(', 'rgba(').replace(')', ',' + alpha + ')');
+    return color;
+}
+
+function renderPreviewChart() {
+    var canvas = document.getElementById('preview-canvas');
+    var empty = document.getElementById('preview-empty');
+    var legend = document.getElementById('preview-legend');
+    if (!previewOriginal.length || !wavelength.length) {
+        canvas.style.display = 'none'; empty.style.display = 'flex'; legend.style.display = 'none'; return;
+    }
+    canvas.style.display = 'block'; empty.style.display = 'none'; legend.style.display = 'flex';
+    var drawing = setupCanvas('preview-canvas');
+    if (!drawing) return;
+    var colors = getColors();
+    var view = previewView || autoView('preview');
+    var plot = drawGrid(drawing.ctx, drawing.width, drawing.height, view, colors);
+    for (var row = 0; row < previewAllSpectra.length; row++) {
+        drawLine(drawing.ctx, wavelength, previewAllSpectra[row], view, plot, colors.all, 0.7);
+    }
+    drawLine(drawing.ctx, wavelength, previewOriginal, view, plot, colors.spectrum, 1.5);
+    if (previewReference.length) drawLine(drawing.ctx, wavelength, previewReference, view, plot, colors.reference, 1.5, [6, 3]);
+    if (previewCorrected.length) drawLine(drawing.ctx, wavelength, previewCorrected, view, plot, colors.corrected, 2);
+}
+
+function renderResultChart() {
+    var canvas = document.getElementById('result-canvas');
+    var empty = document.getElementById('result-empty');
+    var legend = document.getElementById('result-legend');
+    if (!correctedSpectra.length || !correctedWavelength.length) {
+        canvas.style.display = 'none'; empty.style.display = 'flex'; legend.style.display = 'none'; return;
+    }
+    canvas.style.display = 'block'; empty.style.display = 'none'; legend.style.display = 'flex';
+    var drawing = setupCanvas('result-canvas');
+    if (!drawing) return;
+    var colors = getColors();
+    var view = resultView || autoView('result');
+    var plot = drawGrid(drawing.ctx, drawing.width, drawing.height, view, colors);
+    var alpha = Math.max(0.12, Math.min(0.9, 1.8 / Math.sqrt(correctedSpectra.length)));
+    for (var row = 0; row < correctedSpectra.length; row++) {
+        drawLine(drawing.ctx, correctedWavelength, correctedSpectra[row], view, plot,
+            colorWithAlpha(colors.corrected, alpha), correctedSpectra.length > 80 ? 0.7 : 1.2);
+    }
+}
+
+function renderAll() { renderPreviewChart(); renderResultChart(); }
+
+function resetZoom(kind) {
+    if (kind === 'preview') previewView = null; else resultView = null;
+    renderAll();
+}
+
+function chartWheel(event, kind) {
+    event.preventDefault();
+    if ((kind === 'preview' && !previewOriginal.length) || (kind === 'result' && !correctedSpectra.length)) return;
+    var view = kind === 'preview' ? (previewView || autoView(kind)) : (resultView || autoView(kind));
+    var wrapper = document.getElementById(kind + '-wrapper');
+    var rectangle = wrapper.getBoundingClientRect();
+    var plotWidth = rectangle.width - MARGIN.left - MARGIN.right;
+    var plotHeight = rectangle.height - MARGIN.top - MARGIN.bottom;
+    var xFraction = Math.max(0, Math.min(1, (event.clientX - rectangle.left - MARGIN.left) / plotWidth));
+    var yFraction = Math.max(0, Math.min(1, 1 - (event.clientY - rectangle.top - MARGIN.top) / plotHeight));
+    var factor = event.deltaY > 0 ? 1.15 : 0.87;
+    var xAt = view.xMin + (view.xMax - view.xMin) * xFraction;
+    var yAt = view.yMin + (view.yMax - view.yMin) * yFraction;
+    var xSpan = (view.xMax - view.xMin) * factor;
+    var ySpan = (view.yMax - view.yMin) * factor;
+    var next = {
+        xMin: xAt - xSpan * xFraction, xMax: xAt + xSpan * (1 - xFraction),
+        yMin: yAt - ySpan * yFraction, yMax: yAt + ySpan * (1 - yFraction)
+    };
+    if (kind === 'preview') previewView = next; else resultView = next;
+    renderAll();
+}
+
+function chartMouseDown(event, kind) {
+    if (event.button !== 0) return;
+    if ((kind === 'preview' && !previewOriginal.length) || (kind === 'result' && !correctedSpectra.length)) return;
+    var view = kind === 'preview' ? (previewView || autoView(kind)) : (resultView || autoView(kind));
+    panState = { kind: kind, x: event.clientX, y: event.clientY, view: Object.assign({}, view) };
+    document.getElementById(kind + '-wrapper').classList.add('dragging');
+}
+
+function chartMouseMove(event) {
+    if (!panState) return;
+    var rectangle = document.getElementById(panState.kind + '-wrapper').getBoundingClientRect();
+    var view = panState.view;
+    var xShift = -(event.clientX - panState.x) / Math.max(1, rectangle.width - MARGIN.left - MARGIN.right) * (view.xMax - view.xMin);
+    var yShift = (event.clientY - panState.y) / Math.max(1, rectangle.height - MARGIN.top - MARGIN.bottom) * (view.yMax - view.yMin);
+    var next = { xMin: view.xMin + xShift, xMax: view.xMax + xShift, yMin: view.yMin + yShift, yMax: view.yMax + yShift };
+    if (panState.kind === 'preview') previewView = next; else resultView = next;
+    renderAll();
+}
+
+function chartMouseUp() {
+    if (panState) document.getElementById(panState.kind + '-wrapper').classList.remove('dragging');
+    panState = null;
+}
+
+function bindChart(kind) {
+    var wrapper = document.getElementById(kind + '-wrapper');
+    wrapper.addEventListener('wheel', function(event) { chartWheel(event, kind); }, { passive: false });
+    wrapper.addEventListener('mousedown', function(event) { chartMouseDown(event, kind); });
+    wrapper.addEventListener('dblclick', function() { resetZoom(kind); });
+}
+
+function clampDividerLayout() {
+    var controls = document.getElementById('controls-panel');
+    var currentPanelWidth = controls.getBoundingClientRect().width;
+    var maximumPanelWidth = Math.min(600, Math.max(240, window.innerWidth - 320));
+    if (window.innerWidth <= 850) maximumPanelWidth = Math.min(maximumPanelWidth, 330);
+    if (currentPanelWidth > maximumPanelWidth) controls.style.width = maximumPanelWidth + 'px';
+
+    var previewChart = document.getElementById('preview-chart');
+    if (!previewChart.style.height) return;
+    var chartPanel = document.getElementById('charts-panel');
+    var chartHandle = document.getElementById('chart-resize');
+    var panelStyle = getComputedStyle(chartPanel);
+    var available = chartPanel.clientHeight - parseFloat(panelStyle.paddingTop) -
+        parseFloat(panelStyle.paddingBottom) - chartHandle.offsetHeight;
+    var minimumChartHeight = 130;
+    if (available < 2 * minimumChartHeight) {
+        previewChart.style.flex = '1';
+        previewChart.style.height = '';
+        return;
+    }
+    var currentHeight = parseFloat(previewChart.style.height) || available / 2;
+    previewChart.style.height = Math.max(minimumChartHeight,
+        Math.min(available - minimumChartHeight, currentHeight)) + 'px';
+}
+
+function initializeResizers() {
+    var panelHandle = document.getElementById('panel-resize');
+    var controls = document.getElementById('controls-panel');
+    var resizingPanel = false;
+    panelHandle.addEventListener('mousedown', function(event) {
+        event.preventDefault(); resizingPanel = true; panelHandle.classList.add('active');
+    });
+
+    var chartHandle = document.getElementById('chart-resize');
+    var chartPanel = document.getElementById('charts-panel');
+    var previewChart = document.getElementById('preview-chart');
+    var resizingCharts = false;
+    chartHandle.addEventListener('mousedown', function(event) {
+        event.preventDefault(); resizingCharts = true; chartHandle.classList.add('active');
+    });
+
+    document.addEventListener('mousemove', function(event) {
+        if (resizingPanel) {
+            var maximumWidth = Math.min(600, Math.max(240, window.innerWidth - 320));
+            if (window.innerWidth <= 850) maximumWidth = Math.min(maximumWidth, 330);
+            controls.style.width = Math.max(240, Math.min(maximumWidth, event.clientX)) + 'px';
+            renderAll();
+        }
+        if (resizingCharts) {
+            var rectangle = chartPanel.getBoundingClientRect();
+            var panelStyle = getComputedStyle(chartPanel);
+            var topPadding = parseFloat(panelStyle.paddingTop);
+            var available = chartPanel.clientHeight - topPadding -
+                parseFloat(panelStyle.paddingBottom) - chartHandle.offsetHeight;
+            var topHeight = Math.max(130, Math.min(available - 130,
+                event.clientY - rectangle.top - topPadding));
+            previewChart.style.flex = 'none';
+            previewChart.style.height = topHeight + 'px';
+            renderAll();
+        }
+    });
+    document.addEventListener('mouseup', function() {
+        resizingPanel = false; resizingCharts = false;
+        panelHandle.classList.remove('active'); chartHandle.classList.remove('active');
+    });
+}
+
+function toArray(value) {
+    if (Array.isArray(value)) return value;
+    if (value === null || typeof value === 'undefined') return [];
+    if (typeof value === 'object') {
+        var keys = Object.keys(value);
+        var indexed = keys.every(function(key) { return /^\d+$/.test(key); });
+        if (!indexed) return [value];
+        keys.sort(function(a, b) { return Number(a) - Number(b); });
+        var output = [];
+        for (var index = 0; index < keys.length; index++) output.push(value[keys[index]]);
+        return output;
+    }
+    return [value];
+}
+
+function toVector(value) {
+    var array = toArray(value);
+    if (array.length === 1 && Array.isArray(array[0])) return array[0].map(Number);
+    return array.map(Number);
+}
+
+function toMatrix(value) {
+    if (Array.isArray(value) && value.length && !Array.isArray(value[0]) && typeof value[0] !== 'object') {
+        return [value.map(Number)];
+    }
+    var rows = toArray(value);
+    if (rows.length && typeof rows[0] !== 'object') return [rows.map(Number)];
+    var output = [];
+    for (var index = 0; index < rows.length; index++) {
+        var row = toArray(rows[index]).map(Number);
+        if (row.length) output.push(row);
+    }
+    return output;
+}
+
+function escapeHtml(value) {
+    return String(value === null || typeof value === 'undefined' ? '' : value)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    restoreDarkMode();
+    document.getElementById('poly-ticks').innerHTML = '<span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span>';
+    document.getElementById('poly-value').addEventListener('change', syncPolyInput);
+    bindChart('preview');
+    bindChart('result');
+    initializeResizers();
+    updateLegendColors();
+    updateControlState();
+    renderAll();
+
+    document.addEventListener('mousemove', chartMouseMove);
+    document.addEventListener('mouseup', chartMouseUp);
+    document.addEventListener('click', function(event) {
+        if (!event.target.closest('.dropdown')) closeMenu();
+    });
+    document.addEventListener('keydown', function(event) {
+        if (event.ctrlKey && event.key.toLowerCase() === 'd') { event.preventDefault(); toggleDarkMode(); }
+        if (event.key === 'Escape') { closeModal(); closeMenu(); }
+    });
+    var resizeTimer = null;
+    window.addEventListener('resize', function() {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(function() {
+            clampDividerLayout();
+            renderAll();
+        }, 100);
+    });
+
+    if (window.htmlComponent) setup(window.htmlComponent);
+});
+
+if (document.readyState === 'complete' || document.readyState === 'interactive') {
+    setTimeout(function() {
+        if (window.htmlComponent && !htmlComponent) setup(window.htmlComponent);
+    }, 50);
+}
+</script>
+</body>
+</html>
