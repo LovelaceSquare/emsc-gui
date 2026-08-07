@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using this metadata."
+type: software
+title: "Extended Multiplicative Signal Correction (EMSC) GUI"
+version: "1.0"
+date-released: 2026-07-21
+authors:
+  - family-names: "Gómez-Sánchez"
+    given-names: "Adrián"
+repository-code: "https://github.com/LovelaceSquare/emsc-gui"
+url: "https://lovelacesquare.org/the-square/codes/extended-multiplicative-signal-correction-emsc-gui-mrv6668o"
+license: MIT
+keywords:
+  - chemometrics
+  - matlab
+  - preprocessing
+  - matlab-toolbox
+  - emsc
+  - extended-multiplicative-signal-correction
+  - scatter-correction
+  - baseline-correction
